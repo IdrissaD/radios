@@ -12,7 +12,7 @@
 @font-face{font-family:Atkinson;src:url(atkinson-hyperlegible-next.woff2) format('woff2');font-weight:200 800;font-display:block}
 *{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;background:#000;overflow:hidden;overscroll-behavior:none}
-main{height:100vh;height:100dvh;display:grid;grid-template:repeat(6,minmax(0,1fr))/minmax(0,1fr);gap:8px;padding:8px;
+main{height:100vh;height:100dvh;display:grid;grid-auto-rows:minmax(0,1fr);grid-template-columns:minmax(0,1fr);gap:8px;padding:8px;
  padding-bottom:calc(8px + env(safe-area-inset-bottom))}
 button{border:0;border-radius:20px;padding:0;color:#000;background:var(--color);overflow:hidden;min-width:0;
  display:flex;align-items:center;justify-content:center;font:800 100px/.82 Atkinson,system-ui,sans-serif;text-transform:uppercase;letter-spacing:-.02em;
@@ -33,13 +33,79 @@ const STATIONS = [
  {name:'BBC', spoken:'BBC', color:'#ffa050', url:'https://stream.live.vc.bbcmedia.co.uk/bbc_world_service'},
  {name:'Info', spoken:'France Info', color:'#7dff7d', url:'https://icecast.radiofrance.fr/franceinfo-midfi.mp3'},
 ];
+
+// Mediapart "Articles lus": the private feed link is stored on the device only, never in this repository.
+// Set it by opening the page once with #mediapart=LINK (an empty LINK removes it).
+const FEED_KEY = 'mediapartFeed', PROGRESS_KEY = 'mediapartProgress', DONE_KEY = 'mediapartDone', MAX_EPISODES = 60;
+if (location.hash.startsWith('#mediapart=')){
+  const link = decodeURIComponent(location.hash.slice(11)).trim().replace(/^[a-z]+:\/\/(https?:\/\/)?/, 'https://');
+  if (!link) localStorage.removeItem(FEED_KEY);
+  else if (link.startsWith('https://feeds.audiomeans.fr/')) localStorage.setItem(FEED_KEY, link);
+  history.replaceState(null, '', location.pathname);
+}
+if (localStorage.getItem(FEED_KEY))
+  STATIONS.push({name:'Mediapart', spoken:'Mediapart', color:'#c4b0ff', podcast:true});
 const audio = new Audio(); audio.preload = 'none';
 let active = -1, timer = 0, attempts = 0, warned = false;
+let episodes = [], loadedAt = 0, episode = null, positioned = false, startAt = 0;
 
-function speak(text){
+const readStore = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) || fallback; } catch { return fallback; } };
+const isPodcast = () => active >= 0 && !!STATIONS[active].podcast;
+
+// Read only the start of the feed: the whole file weighs several megabytes.
+async function loadEpisodes(){
+  const abort = new AbortController(), limit = setTimeout(() => abort.abort(), 12000);
+  try {
+    const response = await fetch(localStorage.getItem(FEED_KEY), {signal: abort.signal, cache: 'no-store'});
+    if (!response.ok) return;
+    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+    let xml = '';
+    while (xml.split('</item>').length <= MAX_EPISODES){
+      const {done, value} = await reader.read();
+      if (done) break;
+      xml += value;
+    }
+    reader.cancel().catch(() => {});
+    const parts = xml.split('</item>').slice(0, -1).slice(0, MAX_EPISODES);
+    const feed = new DOMParser().parseFromString(parts.join('</item>') + '</item></channel></rss>', 'text/xml');
+    const list = [...feed.querySelectorAll('item')].map(item => ({
+      id: item.querySelector('guid')?.textContent.trim(),
+      title: item.querySelector('title')?.textContent.trim(),
+      url: item.querySelector('enclosure')?.getAttribute('url')})).filter(e => e.id && e.url);
+    if (list.length){ episodes = list; loadedAt = Date.now(); }
+  } catch {} finally { clearTimeout(limit); }
+}
+// Resume the unfinished article, otherwise pick the newest one not heard yet.
+function pickEpisode(){
+  const progress = readStore(PROGRESS_KEY, {}), heard = readStore(DONE_KEY, []);
+  const current = episodes.find(e => e.id === progress.id);
+  startAt = current ? Math.max(0, progress.time - 5) : 0;
+  return current || episodes.find(e => !heard.includes(e.id));
+}
+function saveProgress(){
+  if (isPodcast() && episode && positioned)
+    localStorage.setItem(PROGRESS_KEY, JSON.stringify({id: episode.id, time: audio.currentTime}));
+}
+function nextEpisode(){
+  localStorage.setItem(DONE_KEY, JSON.stringify([episode.id, ...readStore(DONE_KEY, [])].slice(0, 500)));
+  localStorage.removeItem(PROGRESS_KEY);
+  episode = null; attempts = 0;
+  if (!pickEpisode()) return stop('Vous avez écouté tous les articles');
+  connect(); speak('Article suivant', rewind);
+}
+// The article starts under the announcement: go back so that nothing is missed.
+function rewind(){ if (isPodcast() && positioned) audio.currentTime = startAt; }
+
+function speak(text, after){
   // Playback starts right away (required by browsers), at low volume during the announcement.
   audio.volume = 0.15;
-  const finish = () => { clearTimeout(fallback); audio.volume = 1; };
+  const turn = speak.turn = (speak.turn || 0) + 1;
+  const finish = () => {
+    clearTimeout(fallback);
+    if (turn !== speak.turn) return;
+    speak.turn++; audio.volume = 1;
+    if (after) after();
+  };
   const fallback = setTimeout(finish, 4000);
   if (!('speechSynthesis' in window)) return finish();
   speechSynthesis.cancel();
@@ -56,7 +122,18 @@ function render(){
 }
 function connect(){
   clearTimeout(timer);
-  audio.src = STATIONS[active].url;
+  if (isPodcast()){
+    if (!episodes.length){
+      const wanted = active;
+      loadEpisodes().then(() => { if (active === wanted) episodes.length ? connect() : retry(); });
+      return;
+    }
+    episode = pickEpisode();
+    if (!episode) return stop('Vous avez écouté tous les articles');
+    positioned = false;
+    showMetadata(episode.title, 'Mediapart');
+  }
+  audio.src = isPodcast() ? episode.url : STATIONS[active].url;
   audio.play().catch(e => { if (e.name !== 'AbortError') retry(); });
   timer = setTimeout(retry, 15000); // no sound after 15 s
 }
@@ -66,22 +143,40 @@ function retry(){
   if (++attempts >= 3 && !warned){ warned = true; speak('La radio ne répond pas. Je réessaie.'); }
   timer = setTimeout(() => { if (active >= 0) connect(); }, Math.min(2000 * attempts, 15000));
 }
-function start(i){
-  active = i; attempts = 0; warned = false;
-  render(); connect(); speak(STATIONS[i].spoken);
+function showMetadata(title, artist){
   if ('mediaSession' in navigator)
-    navigator.mediaSession.metadata = new MediaMetadata({title: STATIONS[i].spoken, artist: 'Radio en direct',
+    navigator.mediaSession.metadata = new MediaMetadata({title, artist,
       artwork: [{src:'icon-512.png', sizes:'512x512', type:'image/png'}]});
 }
-function stop(){
+function start(i){
+  saveProgress();
+  active = i; attempts = 0; warned = false;
+  showMetadata(STATIONS[i].spoken, 'Radio en direct');
+  render(); speak(STATIONS[i].spoken, rewind); connect();
+}
+function stop(message = 'Radio arrêtée'){
+  saveProgress();
   active = -1; clearTimeout(timer);
   audio.pause(); audio.removeAttribute('src'); audio.load();
-  render(); speak('Radio arrêtée');
+  render(); speak(message);
 }
 audio.addEventListener('playing', () => { clearTimeout(timer); attempts = 0; warned = false; });
 audio.addEventListener('waiting', () => { if (active >= 0){ clearTimeout(timer); timer = setTimeout(retry, 15000); } });
 audio.addEventListener('error', retry);
-audio.addEventListener('ended', retry);
+audio.addEventListener('ended', () => isPodcast() ? nextEpisode() : retry());
+audio.addEventListener('loadedmetadata', () => {
+  if (isPodcast()){ if (startAt) audio.currentTime = startAt; positioned = true; }
+});
+let lastSave = 0;
+audio.addEventListener('timeupdate', () => { if (Date.now() - lastSave > 5000){ lastSave = Date.now(); saveProgress(); } });
+addEventListener('pagehide', saveProgress);
+
+// Keep the article list ready, so that playback starts as soon as the button is tapped.
+function refreshEpisodes(){
+  if (localStorage.getItem(FEED_KEY) && !document.hidden && Date.now() - loadedAt > 1800000) loadEpisodes();
+}
+refreshEpisodes();
+document.addEventListener('visibilitychange', refreshEpisodes);
 
 const buttons = STATIONS.map((r,i) => {
   const b = document.createElement('button');
@@ -111,6 +206,7 @@ document.addEventListener('contextmenu', e => e.preventDefault());
 if ('mediaSession' in navigator){
   let lastStation = 0;
   navigator.mediaSession.setActionHandler('pause', () => { if (active >= 0){ lastStation = active; stop(); } });
+  navigator.mediaSession.setActionHandler('nexttrack', () => { if (isPodcast() && episode) nextEpisode(); });
   navigator.mediaSession.setActionHandler('play', () => { if (active < 0) start(lastStation); });
 }
 </script>
