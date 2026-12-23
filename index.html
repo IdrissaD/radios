@@ -9,35 +9,29 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <style>
+@font-face{font-family:Atkinson;src:url(atkinson-hyperlegible-next.woff2) format('woff2');font-weight:200 800;font-display:block}
 *{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;background:#000;overflow:hidden;overscroll-behavior:none}
-main{height:100vh;height:100dvh;display:grid;grid-template:1fr 1fr/1fr 1fr;gap:10px;padding:10px;
- padding-bottom:calc(10px + env(safe-area-inset-bottom))}
-button{border:0;border-radius:28px;color:#000;padding:0;font:800 min(10vw,11vh)/1 system-ui,sans-serif;
- display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4vh;min-width:0;
- touch-action:manipulation;user-select:none;-webkit-user-select:none}
-svg{width:min(32vw,24vh);height:min(32vw,24vh);fill:currentColor;pointer-events:none}
-span{pointer-events:none}
-.stop{display:none}
-button.active{background:#000!important;color:#fff;border:12px solid var(--color)}
-button.active .icon{display:none}
-button.active .stop{display:block;fill:var(--color)}
+main{height:100vh;height:100dvh;display:grid;grid-template:repeat(6,minmax(0,1fr))/minmax(0,1fr);gap:8px;padding:8px;
+ padding-bottom:calc(8px + env(safe-area-inset-bottom))}
+button{border:0;border-radius:20px;padding:0;color:#000;background:var(--color);overflow:hidden;min-width:0;
+ display:flex;align-items:center;justify-content:center;font:800 100px/.82 Atkinson,system-ui,sans-serif;text-transform:uppercase;letter-spacing:-.02em;
+ white-space:nowrap;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+span{pointer-events:none;display:block}
+button.active{background:#000;color:var(--color);box-shadow:inset 0 0 0 8px var(--color)}
 </style>
 </head>
 <body>
 <main></main>
 <script>
-// Icons: Material Design Icons (pictogrammers.com), Apache 2.0, see LICENSE-icons.txt.
 // To change a station: edit name (displayed), spoken (read aloud) and url.
 const STATIONS = [
- {name:'Inter', spoken:'France Inter', color:'#ffd800', url:'https://icecast.radiofrance.fr/franceinter-midfi.mp3',
-  icon:'<path d="M12,2A3,3 0 0,1 15,5V11A3,3 0 0,1 12,14A3,3 0 0,1 9,11V5A3,3 0 0,1 12,2M19,11C19,14.53 16.39,17.44 13,17.93V21H11V17.93C7.61,17.44 5,14.53 5,11H7A5,5 0 0,0 12,16A5,5 0 0,0 17,11H19Z" />'},
- {name:'Culture', spoken:'France Culture', color:'#ffffff', url:'https://icecast.radiofrance.fr/franceculture-midfi.mp3',
-  icon:'<path d="M19 2L14 6.5V17.5L19 13V2M6.5 5C4.55 5 2.45 5.4 1 6.5V21.16C1 21.41 1.25 21.66 1.5 21.66C1.6 21.66 1.65 21.59 1.75 21.59C3.1 20.94 5.05 20.5 6.5 20.5C8.45 20.5 10.55 20.9 12 22C13.35 21.15 15.8 20.5 17.5 20.5C19.15 20.5 20.85 20.81 22.25 21.56C22.35 21.61 22.4 21.59 22.5 21.59C22.75 21.59 23 21.34 23 21.09V6.5C22.4 6.05 21.75 5.75 21 5.5V19C19.9 18.65 18.7 18.5 17.5 18.5C15.8 18.5 13.35 19.15 12 20V6.5C10.55 5.4 8.45 5 6.5 5Z" />'},
- {name:'Info', spoken:'France Info', color:'#5ce1ff', url:'https://icecast.radiofrance.fr/franceinfo-midfi.mp3',
-  icon:'<path d="M13,9H11V7H13M13,17H11V11H13M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2Z" />'},
- {name:'BBC', spoken:'BBC', color:'#ffa050', url:'https://stream.live.vc.bbcmedia.co.uk/bbc_world_service',
-  icon:'<path d="M17.9,17.39C17.64,16.59 16.89,16 16,16H15V13A1,1 0 0,0 14,12H8V10H10A1,1 0 0,0 11,9V7H13A2,2 0 0,0 15,5V4.59C17.93,5.77 20,8.64 20,12C20,14.08 19.2,15.97 17.9,17.39M11,19.93C7.05,19.44 4,16.08 4,12C4,11.38 4.08,10.78 4.21,10.21L9,15V16A2,2 0 0,0 11,18M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2Z" />'},
+ {name:'Inter', spoken:'France Inter', color:'#ffd800', url:'https://icecast.radiofrance.fr/franceinter-midfi.mp3'},
+ {name:'Culture', spoken:'France Culture', color:'#ffffff', url:'https://icecast.radiofrance.fr/franceculture-midfi.mp3'},
+ {name:'Musique', spoken:'France Musique', color:'#ff9ed2', url:'https://icecast.radiofrance.fr/francemusique-midfi.mp3'},
+ {name:'Azur', spoken:'Ici Azur', color:'#5ce1ff', url:'https://icecast.radiofrance.fr/fbazur-midfi.mp3'},
+ {name:'BBC', spoken:'BBC', color:'#ffa050', url:'https://stream.live.vc.bbcmedia.co.uk/bbc_world_service'},
+ {name:'Info', spoken:'France Info', color:'#7dff7d', url:'https://icecast.radiofrance.fr/franceinfo-midfi.mp3'},
 ];
 const audio = new Audio(); audio.preload = 'none';
 let active = -1, timer = 0, attempts = 0, warned = false;
@@ -91,9 +85,8 @@ audio.addEventListener('ended', retry);
 
 const buttons = STATIONS.map((r,i) => {
   const b = document.createElement('button');
-  b.style.cssText = `background:${r.color};--color:${r.color}`;
-  b.innerHTML = `<svg class="icon" viewBox="0 0 24 24">${r.icon}</svg>` +
-    `<svg class="stop" viewBox="0 0 24 24"><path d="M18,18H6V6H18V18Z" /></svg><span>${r.name}</span>`;
+  b.style.setProperty('--color', r.color);
+  b.innerHTML = `<span>${r.name}</span>`;
   let lastTap = 0;
   b.onclick = () => { // ignore accidental double taps
     const t = Date.now(); if (t - lastTap < 700) return; lastTap = t;
@@ -102,7 +95,18 @@ const buttons = STATIONS.map((r,i) => {
   document.querySelector('main').append(b);
   return b;
 });
+// Make each name as large as its button allows, in width and in height.
+function fitText(){
+  for (const b of buttons){
+    b.style.fontSize = '100px';
+    const text = b.firstChild.getBoundingClientRect();
+    b.style.fontSize = Math.floor(100 * Math.min((b.clientWidth - 24) / text.width, b.clientHeight / text.height)) + 'px';
+  }
+}
 render();
+fitText();
+document.fonts.load('800 100px Atkinson').then(fitText);
+addEventListener('resize', fitText);
 document.addEventListener('contextmenu', e => e.preventDefault());
 if ('mediaSession' in navigator){
   let lastStation = 0;
