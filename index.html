@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Radios</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icone-192.png">
+<style>
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;background:#000;overflow:hidden;overscroll-behavior:none}
+main{height:100vh;height:100dvh;display:grid;grid-template:1fr 1fr/1fr 1fr;gap:10px;padding:10px;
+ padding-bottom:calc(10px + env(safe-area-inset-bottom))}
+button{border:0;border-radius:28px;color:#000;padding:0;font:800 min(10vw,11vh)/1 system-ui,sans-serif;
+ display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4vh;min-width:0;
+ touch-action:manipulation;user-select:none;-webkit-user-select:none}
+svg{width:min(32vw,24vh);height:min(32vw,24vh);fill:none;stroke:currentColor;stroke-width:2;
+ stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+span{pointer-events:none}
+.stop{display:none}
+button.actif{background:#000!important;color:#fff;border:12px solid var(--c)}
+button.actif .logo{display:none}
+button.actif .stop{display:block;fill:var(--c);stroke:var(--c)}
+</style>
+</head>
+<body>
+<main></main>
+<script>
+// Pour changer une radio : modifier nom (affiché), voix (prononcé) et url.
+const RADIOS = [
+ {nom:'Inter', voix:'France Inter', c:'#ffd800', url:'https://icecast.radiofrance.fr/franceinter-midfi.mp3',
+  logo:'<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8"/>'},
+ {nom:'Culture', voix:'France Culture', c:'#ffffff', url:'https://icecast.radiofrance.fr/franceculture-midfi.mp3',
+  logo:'<path d="M12 6v15M12 6C10 4 6 3 2 4v14c4-1 8 0 10 3 2-3 6-4 10-3V4c-4-1-8 0-10 2z"/>'},
+ {nom:'Info', voix:'France Info', c:'#5ce1ff', url:'https://icecast.radiofrance.fr/franceinfo-midfi.mp3',
+  logo:'<circle cx="12" cy="12" r="10"/><path d="M12 11v6M12 7v.01"/>'},
+ {nom:'BBC', voix:'BBC', c:'#ffa050', url:'https://stream.live.vc.bbcmedia.co.uk/bbc_world_service',
+  logo:'<circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2c6 6 6 14 0 20M12 2c-6 6-6 14 0 20"/>'},
+];
+const audio = new Audio(); audio.preload = 'none';
+let actif = -1, minuterie = 0, essais = 0, prevenu = false;
+
+function dire(texte){
+  // Le son démarre tout de suite (exigé par le navigateur), baissé pendant l'annonce.
+  audio.volume = 0.15;
+  const fin = () => { clearTimeout(secours); audio.volume = 1; };
+  const secours = setTimeout(fin, 4000);
+  if (!('speechSynthesis' in window)) return fin();
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(texte);
+  u.lang = 'fr-FR'; u.rate = 0.9;
+  u.onend = fin;
+  speechSynthesis.speak(u);
+}
+function afficher(){
+  boutons.forEach((b,i) => {
+    b.classList.toggle('actif', i === actif);
+    b.setAttribute('aria-label', (i === actif ? 'Arrêter ' : 'Écouter ') + RADIOS[i].voix);
+  });
+}
+function brancher(){
+  clearTimeout(minuterie);
+  audio.src = RADIOS[actif].url;
+  audio.play().catch(e => { if (e.name !== 'AbortError') relancer(); });
+  minuterie = setTimeout(relancer, 15000); // pas de son au bout de 15 s
+}
+function relancer(){
+  if (actif < 0) return;
+  clearTimeout(minuterie);
+  if (++essais >= 3 && !prevenu){ prevenu = true; dire('La radio ne répond pas. Je réessaie.'); }
+  minuterie = setTimeout(() => { if (actif >= 0) brancher(); }, Math.min(2000 * essais, 15000));
+}
+function lancer(i){
+  actif = i; essais = 0; prevenu = false;
+  afficher(); brancher(); dire(RADIOS[i].voix);
+  if ('mediaSession' in navigator)
+    navigator.mediaSession.metadata = new MediaMetadata({title: RADIOS[i].voix, artist: 'Radio en direct',
+      artwork: [{src:'icone-512.png', sizes:'512x512', type:'image/png'}]});
+}
+function arreter(){
+  actif = -1; clearTimeout(minuterie);
+  audio.pause(); audio.removeAttribute('src'); audio.load();
+  afficher(); dire('Radio arrêtée');
+}
+audio.addEventListener('playing', () => { clearTimeout(minuterie); essais = 0; prevenu = false; });
+audio.addEventListener('waiting', () => { if (actif >= 0){ clearTimeout(minuterie); minuterie = setTimeout(relancer, 15000); } });
+audio.addEventListener('error', relancer);
+audio.addEventListener('ended', relancer);
+
+const boutons = RADIOS.map((r,i) => {
+  const b = document.createElement('button');
+  b.style.cssText = `background:${r.c};--c:${r.c}`;
+  b.innerHTML = `<svg class="logo" viewBox="0 0 24 24">${r.logo}</svg>` +
+    `<svg class="stop" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="1"/></svg><span>${r.nom}</span>`;
+  let dernier = 0;
+  b.onclick = () => { // ignore les doubles appuis involontaires
+    const t = Date.now(); if (t - dernier < 700) return; dernier = t;
+    i === actif ? arreter() : lancer(i);
+  };
+  document.querySelector('main').append(b);
+  return b;
+});
+afficher();
+document.addEventListener('contextmenu', e => e.preventDefault());
+if ('mediaSession' in navigator){
+  let derniere = 0;
+  navigator.mediaSession.setActionHandler('pause', () => { if (actif >= 0){ derniere = actif; arreter(); } });
+  navigator.mediaSession.setActionHandler('play', () => { if (actif < 0) lancer(derniere); });
+}
+</script>
+</body>
+</html>
