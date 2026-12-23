@@ -7,7 +7,7 @@
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#000000">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icone-192.png">
+<link rel="icon" href="icon-192.png">
 <style>
 *{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;background:#000;overflow:hidden;overscroll-behavior:none}
@@ -20,94 +20,94 @@ svg{width:min(32vw,24vh);height:min(32vw,24vh);fill:none;stroke:currentColor;str
  stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
 span{pointer-events:none}
 .stop{display:none}
-button.actif{background:#000!important;color:#fff;border:12px solid var(--c)}
-button.actif .logo{display:none}
-button.actif .stop{display:block;fill:var(--c);stroke:var(--c)}
+button.active{background:#000!important;color:#fff;border:12px solid var(--color)}
+button.active .icon{display:none}
+button.active .stop{display:block;fill:var(--color);stroke:var(--color)}
 </style>
 </head>
 <body>
 <main></main>
 <script>
-// Pour changer une radio : modifier nom (affiché), voix (prononcé) et url.
-const RADIOS = [
- {nom:'Inter', voix:'France Inter', c:'#ffd800', url:'https://icecast.radiofrance.fr/franceinter-midfi.mp3',
-  logo:'<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8"/>'},
- {nom:'Culture', voix:'France Culture', c:'#ffffff', url:'https://icecast.radiofrance.fr/franceculture-midfi.mp3',
-  logo:'<path d="M12 6v15M12 6C10 4 6 3 2 4v14c4-1 8 0 10 3 2-3 6-4 10-3V4c-4-1-8 0-10 2z"/>'},
- {nom:'Info', voix:'France Info', c:'#5ce1ff', url:'https://icecast.radiofrance.fr/franceinfo-midfi.mp3',
-  logo:'<circle cx="12" cy="12" r="10"/><path d="M12 11v6M12 7v.01"/>'},
- {nom:'BBC', voix:'BBC', c:'#ffa050', url:'https://stream.live.vc.bbcmedia.co.uk/bbc_world_service',
-  logo:'<circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2c6 6 6 14 0 20M12 2c-6 6-6 14 0 20"/>'},
+// To change a station: edit name (displayed), spoken (read aloud) and url.
+const STATIONS = [
+ {name:'Inter', spoken:'France Inter', color:'#ffd800', url:'https://icecast.radiofrance.fr/franceinter-midfi.mp3',
+  icon:'<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8"/>'},
+ {name:'Culture', spoken:'France Culture', color:'#ffffff', url:'https://icecast.radiofrance.fr/franceculture-midfi.mp3',
+  icon:'<path d="M12 6v15M12 6C10 4 6 3 2 4v14c4-1 8 0 10 3 2-3 6-4 10-3V4c-4-1-8 0-10 2z"/>'},
+ {name:'Info', spoken:'France Info', color:'#5ce1ff', url:'https://icecast.radiofrance.fr/franceinfo-midfi.mp3',
+  icon:'<circle cx="12" cy="12" r="10"/><path d="M12 11v6M12 7v.01"/>'},
+ {name:'BBC', spoken:'BBC', color:'#ffa050', url:'https://stream.live.vc.bbcmedia.co.uk/bbc_world_service',
+  icon:'<circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2c6 6 6 14 0 20M12 2c-6 6-6 14 0 20"/>'},
 ];
 const audio = new Audio(); audio.preload = 'none';
-let actif = -1, minuterie = 0, essais = 0, prevenu = false;
+let active = -1, timer = 0, attempts = 0, warned = false;
 
-function dire(texte){
-  // Le son démarre tout de suite (exigé par le navigateur), baissé pendant l'annonce.
+function speak(text){
+  // Playback starts right away (required by browsers), at low volume during the announcement.
   audio.volume = 0.15;
-  const fin = () => { clearTimeout(secours); audio.volume = 1; };
-  const secours = setTimeout(fin, 4000);
-  if (!('speechSynthesis' in window)) return fin();
+  const finish = () => { clearTimeout(fallback); audio.volume = 1; };
+  const fallback = setTimeout(finish, 4000);
+  if (!('speechSynthesis' in window)) return finish();
   speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(texte);
+  const u = new SpeechSynthesisUtterance(text);
   u.lang = 'fr-FR'; u.rate = 0.9;
-  u.onend = fin;
+  u.onend = finish;
   speechSynthesis.speak(u);
 }
-function afficher(){
-  boutons.forEach((b,i) => {
-    b.classList.toggle('actif', i === actif);
-    b.setAttribute('aria-label', (i === actif ? 'Arrêter ' : 'Écouter ') + RADIOS[i].voix);
+function render(){
+  buttons.forEach((b,i) => {
+    b.classList.toggle('active', i === active);
+    b.setAttribute('aria-label', (i === active ? 'Arrêter ' : 'Écouter ') + STATIONS[i].spoken);
   });
 }
-function brancher(){
-  clearTimeout(minuterie);
-  audio.src = RADIOS[actif].url;
-  audio.play().catch(e => { if (e.name !== 'AbortError') relancer(); });
-  minuterie = setTimeout(relancer, 15000); // pas de son au bout de 15 s
+function connect(){
+  clearTimeout(timer);
+  audio.src = STATIONS[active].url;
+  audio.play().catch(e => { if (e.name !== 'AbortError') retry(); });
+  timer = setTimeout(retry, 15000); // no sound after 15 s
 }
-function relancer(){
-  if (actif < 0) return;
-  clearTimeout(minuterie);
-  if (++essais >= 3 && !prevenu){ prevenu = true; dire('La radio ne répond pas. Je réessaie.'); }
-  minuterie = setTimeout(() => { if (actif >= 0) brancher(); }, Math.min(2000 * essais, 15000));
+function retry(){
+  if (active < 0) return;
+  clearTimeout(timer);
+  if (++attempts >= 3 && !warned){ warned = true; speak('La radio ne répond pas. Je réessaie.'); }
+  timer = setTimeout(() => { if (active >= 0) connect(); }, Math.min(2000 * attempts, 15000));
 }
-function lancer(i){
-  actif = i; essais = 0; prevenu = false;
-  afficher(); brancher(); dire(RADIOS[i].voix);
+function start(i){
+  active = i; attempts = 0; warned = false;
+  render(); connect(); speak(STATIONS[i].spoken);
   if ('mediaSession' in navigator)
-    navigator.mediaSession.metadata = new MediaMetadata({title: RADIOS[i].voix, artist: 'Radio en direct',
-      artwork: [{src:'icone-512.png', sizes:'512x512', type:'image/png'}]});
+    navigator.mediaSession.metadata = new MediaMetadata({title: STATIONS[i].spoken, artist: 'Radio en direct',
+      artwork: [{src:'icon-512.png', sizes:'512x512', type:'image/png'}]});
 }
-function arreter(){
-  actif = -1; clearTimeout(minuterie);
+function stop(){
+  active = -1; clearTimeout(timer);
   audio.pause(); audio.removeAttribute('src'); audio.load();
-  afficher(); dire('Radio arrêtée');
+  render(); speak('Radio arrêtée');
 }
-audio.addEventListener('playing', () => { clearTimeout(minuterie); essais = 0; prevenu = false; });
-audio.addEventListener('waiting', () => { if (actif >= 0){ clearTimeout(minuterie); minuterie = setTimeout(relancer, 15000); } });
-audio.addEventListener('error', relancer);
-audio.addEventListener('ended', relancer);
+audio.addEventListener('playing', () => { clearTimeout(timer); attempts = 0; warned = false; });
+audio.addEventListener('waiting', () => { if (active >= 0){ clearTimeout(timer); timer = setTimeout(retry, 15000); } });
+audio.addEventListener('error', retry);
+audio.addEventListener('ended', retry);
 
-const boutons = RADIOS.map((r,i) => {
+const buttons = STATIONS.map((r,i) => {
   const b = document.createElement('button');
-  b.style.cssText = `background:${r.c};--c:${r.c}`;
-  b.innerHTML = `<svg class="logo" viewBox="0 0 24 24">${r.logo}</svg>` +
-    `<svg class="stop" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="1"/></svg><span>${r.nom}</span>`;
-  let dernier = 0;
-  b.onclick = () => { // ignore les doubles appuis involontaires
-    const t = Date.now(); if (t - dernier < 700) return; dernier = t;
-    i === actif ? arreter() : lancer(i);
+  b.style.cssText = `background:${r.color};--color:${r.color}`;
+  b.innerHTML = `<svg class="icon" viewBox="0 0 24 24">${r.icon}</svg>` +
+    `<svg class="stop" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="1"/></svg><span>${r.name}</span>`;
+  let lastTap = 0;
+  b.onclick = () => { // ignore accidental double taps
+    const t = Date.now(); if (t - lastTap < 700) return; lastTap = t;
+    i === active ? stop() : start(i);
   };
   document.querySelector('main').append(b);
   return b;
 });
-afficher();
+render();
 document.addEventListener('contextmenu', e => e.preventDefault());
 if ('mediaSession' in navigator){
-  let derniere = 0;
-  navigator.mediaSession.setActionHandler('pause', () => { if (actif >= 0){ derniere = actif; arreter(); } });
-  navigator.mediaSession.setActionHandler('play', () => { if (actif < 0) lancer(derniere); });
+  let lastStation = 0;
+  navigator.mediaSession.setActionHandler('pause', () => { if (active >= 0){ lastStation = active; stop(); } });
+  navigator.mediaSession.setActionHandler('play', () => { if (active < 0) start(lastStation); });
 }
 </script>
 </body>

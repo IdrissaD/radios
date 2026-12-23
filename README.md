@@ -1,6 +1,7 @@
 # Radios
 
-Page à 4 grandes icônes pour écouter des radios en direct, pensée pour une personne malvoyante.
-Un appui annonce la station et lance le direct, un second l'arrête.
+A page with 4 large icons for listening to live radio, designed for a visually impaired person.
+One tap announces the station and starts the stream, a second tap stops it.
+The interface is in French.
 
-Pour changer une radio : modifier la liste `RADIOS` dans `index.html`.
+To change a station, edit the `STATIONS` list in `index.html`.
