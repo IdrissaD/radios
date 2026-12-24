@@ -186,6 +186,24 @@ function refreshEpisodes(){
 refreshEpisodes();
 document.addEventListener('visibilitychange', refreshEpisodes);
 
+// When the app is opened, reload it if a newer version is online. Never interrupts playback.
+let lastCheck = 0;
+async function checkForUpdate(){
+  if (document.hidden || active >= 0 || Date.now() - lastCheck < 60000) return;
+  lastCheck = Date.now();
+  try {
+    const response = await fetch(location.pathname, {cache: 'no-cache', signal: AbortSignal.timeout(8000)});
+    const online = response.headers.get('last-modified');
+    if (!response.ok || !online || Date.parse(online) <= Date.parse(document.lastModified)) return;
+    await response.text(); // the new version is now fully downloaded
+    if (active >= 0 || sessionStorage.getItem('updateTried') === online) return; // at most one reload per version
+    sessionStorage.setItem('updateTried', online);
+    location.reload();
+  } catch {}
+}
+checkForUpdate();
+document.addEventListener('visibilitychange', checkForUpdate);
+
 const buttons = STATIONS.map((r,i) => {
   const b = document.createElement('button');
   b.style.setProperty('--color', r.color);
