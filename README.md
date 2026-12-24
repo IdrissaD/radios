@@ -19,3 +19,7 @@ The app icon (`radio`) comes from [Material Design Icons](https://pictogrammers.
 ## Font
 
 [Atkinson Hyperlegible Next](https://github.com/googlefonts/atkinson-hyperlegible-next), designed for low-vision readers, under the SIL Open Font License 1.1. See `LICENSE-font.txt`.
+
+## License
+
+The code is under the MIT license (see `LICENSE`). The font and the app icon keep their own licenses. The radio streams and station names belong to their broadcasters and are not covered.
