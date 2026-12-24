@@ -12,13 +12,15 @@
 @font-face{font-family:Atkinson;src:url(atkinson-hyperlegible-next.woff2) format('woff2');font-weight:200 800;font-display:block}
 *{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;background:#000;overflow:hidden;overscroll-behavior:none}
-main{height:100vh;height:100dvh;display:grid;grid-auto-rows:minmax(0,1fr);grid-template-columns:minmax(0,1fr);gap:8px;padding:8px;
+main{height:100vh;height:100dvh;display:grid;grid-auto-rows:minmax(0,1fr);grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:8px;
  padding-bottom:calc(8px + env(safe-area-inset-bottom))}
-button{border:0;border-radius:20px;padding:0;color:#000;background:var(--color);overflow:hidden;min-width:0;
+button{grid-column:span 2;border:0;border-radius:20px;padding:0;color:#000;background:var(--color);overflow:hidden;min-width:0;
  display:flex;align-items:center;justify-content:center;font:800 100px/.82 Atkinson,system-ui,sans-serif;text-transform:uppercase;letter-spacing:-.02em;
  white-space:nowrap;touch-action:manipulation;user-select:none;-webkit-user-select:none}
 span{pointer-events:none;display:block}
 button.active{background:#000;color:var(--color);box-shadow:inset 0 0 0 8px var(--color)}
+button.split{grid-column:span 1}
+button[hidden]{display:none}
 </style>
 </head>
 <body>
@@ -118,7 +120,13 @@ function render(){
   buttons.forEach((b,i) => {
     b.classList.toggle('active', i === active);
     b.setAttribute('aria-label', (i === active ? 'Arrêter ' : 'Écouter ') + STATIONS[i].spoken);
+    // While an article plays, its row is shared between "stop" and "next".
+    const split = i === active && !!STATIONS[i].podcast;
+    b.classList.toggle('split', split);
+    b.firstChild.textContent = split ? 'Stop' : STATIONS[i].name;
   });
+  nextButton.hidden = !isPodcast();
+  fitText();
 }
 function connect(){
   clearTimeout(timer);
@@ -192,14 +200,25 @@ const buttons = STATIONS.map((r,i) => {
 });
 // Make each name as large as its button allows, in width and in height.
 function fitText(){
-  for (const b of buttons){
+  for (const b of [...buttons, nextButton]){
+    if (b.hidden) continue;
     b.style.fontSize = '100px';
     const text = b.firstChild.getBoundingClientRect();
     b.style.fontSize = Math.floor(100 * Math.min((b.clientWidth - 24) / text.width, b.clientHeight / text.height)) + 'px';
   }
 }
+const nextButton = document.createElement('button');
+nextButton.className = 'split';
+nextButton.style.setProperty('--color', '#c4b0ff');
+nextButton.innerHTML = '<span>Next</span>';
+nextButton.setAttribute('aria-label', 'Article suivant');
+let lastSkip = 0;
+nextButton.onclick = () => { // ignore accidental double taps
+  if (Date.now() - lastSkip < 700 || !episode) return;
+  lastSkip = Date.now(); nextEpisode();
+};
+document.querySelector('main').append(nextButton);
 render();
-fitText();
 document.fonts.load('800 100px Atkinson').then(fitText);
 addEventListener('resize', fitText);
 document.addEventListener('contextmenu', e => e.preventDefault());

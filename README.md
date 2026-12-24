@@ -8,7 +8,7 @@ To change a station, edit the `STATIONS` list in `index.html`.
 
 ## Mediapart
 
-An optional extra button plays the "Articles lus" podcast, resumes where it was stopped and moves on to the next article. It needs a subscriber's private feed link, which is stored on the device only. To set it, open the page once with `#mediapart=LINK` at the end of the address. An empty link removes the button.
+An optional extra button plays the "Articles lus" podcast, resumes where it was stopped and moves on to the next article. While an article plays, the button splits into "stop" and "next". It needs a subscriber's private feed link, which is stored on the device only. To set it, open the page once with `#mediapart=LINK` at the end of the address. An empty link removes the button.
 
 **Never commit a private feed link to this repository.**
 
